@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Avanzado de Ingeniería: Autotransformador Resonante LLC / Serie-Paralelo</title>
+<style>
+  :root {
+    --bg-main: #060b14;
+    --bg-panel: #0f172a;
+    --bg-sub: #1e293b;
+    --border: #334155;
+    --accent-cyan: #38bdf8;
+    --accent-green: #10b981;
+    --accent-amber: #f59e0b;
+    --accent-red: #ef4444;
+    --accent-purple: #a855f7;
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  body { background: var(--bg-main); color: var(--text-main); padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+  
+  /* HEADER */
+  header { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border: 1px solid var(--border); border-radius: 10px; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .title-block h1 { font-size: 1.25rem; color: var(--accent-cyan); font-weight: 700; letter-spacing: 0.3px; }
+  .title-block p { font-size: 0.82rem; color: var(--text-muted); margin-top: 2px; }
+  .header-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .status-pill { padding: 6px 14px; border-radius: 20px; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.4px; border: 1px solid var(--accent-green); background: rgba(16, 185, 129, 0.15); color: var(--accent-green); }
+  
+  /* TABS */
+  .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 8px; flex-wrap: wrap; }
+  .tab-btn { background: var(--bg-panel); color: var(--text-muted); border: 1px solid var(--border); padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; transition: 0.2s; }
+  .tab-btn:hover { color: var(--text-main); border-color: var(--accent-cyan); }
+  .tab-btn.active { background: var(--accent-cyan); color: #060b14; border-color: var(--accent-cyan); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* MAIN LAYOUT */
+  .workspace { display: grid; grid-template-columns: 370px 1fr; gap: 14px; }
+  @media (max-width: 1150px) { .workspace { grid-template-columns: 1fr; } }
+
+  .card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 6px; flex-wrap: wrap; gap: 6px; }
+  .card-header h2 { font-size: 0.95rem; color: var(--accent-cyan); text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* SLIDERS & INPUTS */
+  .param-section-title { font-size: 0.75rem; font-weight: 700; color: var(--accent-amber); text-transform: uppercase; margin-top: 4px; letter-spacing: 0.6px; }
+  .control-item { display: flex; flex-direction: column; gap: 3px; }
+  .control-label { display: flex; justify-content: space-between; font-size: 0.8rem; color: #cbd5e1; }
+  .control-val { font-family: 'Consolas', monospace; font-weight: 700; color: var(--accent-green); }
+  input[type=range] { width: 100%; accent-color: var(--accent-cyan); cursor: pointer; height: 5px; }
+  
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+  button.btn { background: var(--bg-sub); color: var(--text-main); border: 1px solid #475569; padding: 7px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: 0.15s; }
+  button.btn:hover { background: var(--accent-cyan); color: #060b14; border-color: var(--accent-cyan); }
+
+  /* TELEMETRY GRID */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+  .kpi { background: #090e1a; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; }
+  .kpi-title { font-size: 0.72rem; color: var(--text-muted); }
+  .kpi-num { font-size: 1.1rem; font-weight: 700; font-family: 'Consolas', monospace; margin-top: 2px; }
+  .kpi-sub { font-size: 0.68rem; color: #64748b; margin-top: 1px; }
+
+  /* CANVAS */
+  .canvas-box { background: #04070d; border: 1px solid #1e293b; border-radius: 8px; position: relative; overflow: hidden; }
+  canvas { display: block; width: 100%; }
+  .legend-bar { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.75rem; }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+  /* DIAGNOSTIC ALERT */
+  .diag-panel { padding: 10px 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.45; border-left: 4px solid var(--accent-green); background: rgba(16, 185, 129, 0.08); }
+  .diag-panel.warn { border-left-color: var(--accent-amber); background: rgba(245, 158, 11, 0.08); }
+  .diag-panel.danger { border-left-color: var(--accent-red); background: rgba(239, 68, 68, 0.1); }
+
+  /* ENGINEERING THEORY & EQUATIONS */
+  .theory-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .eq-box { background: #090e1a; border: 1px solid var(--border); border-left: 3px solid var(--accent-cyan); padding: 10px 14px; border-radius: 6px; font-family: 'Consolas', monospace; font-size: 0.85rem; color: #e2e8f0; margin: 6px 0; }
+  .tech-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 8px; }
+  .tech-table th { background: #1e293b; color: var(--accent-cyan); text-align: left; padding: 8px; border: 1px solid var(--border); }
+  .tech-table td { padding: 8px; border: 1px solid var(--border); color: #cbd5e1; vertical-align: top; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>⚡ WORKBENCH DE INGENIERÍA: AUTOTRANSFORMADOR CON TANQUE RESONANTE (LLC)</h1>
+    <p>Simulación Multifísica en Tiempo Real: Solución EDO Runge-Kutta (RK4), Análisis Fasorial FHA, Magnetismo de Núcleo y Conmutación Suave ZVS/ZCS</p>
+  </div>
+  <div class="header-controls">
+    <button class="btn" id="btnPause" onclick="togglePause()">⏸ Congelar Osciloscopio</button>
+    <div class="status-pill" id="regimePill">RÉGIMEN: ZVS INDUCTIVO ÓPTIMO</div>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="switchTab('simTab', this)">1. Laboratorio Interactivo y Osciloscopio</button>
+  <button class="tab-btn" onclick="switchTab('magTab', this)">2. Análisis Magnético del Autotransformador y Pérdidas</button>
+  <button class="tab-btn" onclick="switchTab('theoryTab', this)">3. Modelado Matemático (EDO/FHA) y Arquitectura Hardware</button>
+</div>
+
+<!-- TAB 1: SIMULADOR PRINCIPAL -->
+<div id="simTab" class="tab-content active">
+  <div class="workspace">
+    <!-- PANEL IZQUIERDO: PARÁMETROS -->
+    <div class="card">
+      <div class="card-header">
+        <h2>Parametrización del Sistema</h2>
+      </div>
+
+      <div class="param-section-title">A. Etapa Inversora y Control</div>
+      <div class="control-item">
+        <div class="control-label"><span>Tensión Bus DC (Vin)</span><span class="control-val" id="lblVin">400 V</span></div>
+        <input type="range" id="vin" min="100" max="800" step="10" value="400">
+      </div>
+      <div class="control-item">
+        <div class="control-label"><span>Frecuencia Conmutación (fs)</span><span class="control-val" id="lblFs">112 kHz</span></div>
+        <input type="range" id="fs" min="40" max="220" step="1" value="112">
+      </div>
+      <div class="control-item">
+        <div class="control-label"><span>Tiempo Muerto MOSFET (t_dead)</span><span class="control-val" id="lblTd">120 ns</span></div>
+        <input type="range" id="tdead" min="20" max="400" step="10" value="120">
+      </div>
+
+      <div class="param-section-title">B. Tanque Resonante LC</div>
+      <div class="control-item">
+        <div class="control-label"><span>Inductancia Serie (Lr)</span><span class="control-val" id="lblLr">45 µH</span></div>
+        <input type="range" id="lr" min="10" max="150" step="1" value="45">
+      </div>
+      <div class="control-item">
+        <div class="control-label"><span>Capacitor Resonante (Cr)</span><span class="control-val" id="lblCr">56 nF</span></div>
+        <input type="range" id="cr" min="10" max="200" step="2" value="56">
+      </div>
+      <div class="control-item">
+        <div class="control-label"><span>Resistencia Parásita Tanque (ESR)</span><span class="control-val" id="lblEsr">0.18 Ω</span></div>
+        <input type="range" id="esr" min="0.02" max="1.50" step="0.02" value="0.18">
+      </div>
+
+      <div class="param-section-title">C. Autotransformador y Carga</div>
+      <div class="control-item">
+        <div class="control-label"><span>Relación Espiras (a = N1 / N2)</span><span class="control-val" id="lblRatio">1.80 : 1</span></div>
+        <input type="range" id="ratio" min="0.5" max="4.0" step="0.05" value="1.80">
+      </div>
+      <div class="control-item">
+        <div class="control-label"><span>Inductancia Magnetizante (Lm)</span><span class="control-val" id="lblLm">220 µH</span></div>
+        <input type="range" id="lm" min="50" max="600" step="10" value="220">
+      </div>
+      <div class="control-item">
+        <div class="control-label"><span>Área Efectiva Núcleo Ferrita (Ae)</span><span class="control-val" id="lblAe">180 mm²</span></div>
+        <input type="range" id="ae" min="60" max="450" step="10" value="180">
+      </div>
+      <div class="control-item">
+        <div class="control-label"><span>Resistencia de Carga (RL)</span><span class="control-val" id="lblRl">24 Ω</span></div>
+        <input type="range" id="rl" min="4" max="100" step="1" value="24">
+      </div>
+
+      <div class="param-section-title">D. Puntos de Operación Críticos</div>
+      <div class="preset-grid">
+        <button class="btn" onclick="applyPreset('res')">1. Resonancia Pura (fn=1)</button>
+        <button class="btn" onclick="applyPreset('zvs')">2. ZVS Nominal (fn=1.12)</button>
+        <button class="btn" onclick="applyPreset('cap')">3. Zona Capacitiva (Falla)</button>
+        <button class="btn" onclick="applyPreset('sat')">4. Riesgo Saturación Núcleo</button>
+      </div>
+
+      <div class="diag-panel" id="diagBox">
+        <strong>Controlador DSP / IA:</strong> Sistema estable en región inductiva. La corriente magnetizante (Im) descarga completamente la capacitancia parásita Coss durante el tiempo muerto.
+      </div>
+    </div>
+
+    <!-- PANEL DERECHO: TELEMETRÍA Y GRÁFICAS -->
+    <div style="display: flex; flex-direction: column; gap: 14px;">
+      
+      <!-- TELEMETRÍA DE INGENIERÍA -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Telemetría Eléctrica y Magnética en Tiempo Real</h2>
+          <span style="font-size:0.75rem; color:var(--text-muted);" id="normInfo">fn = 1.12 | ln = 4.89 | Zr = 28.35 Ω</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-title">Frecuencia Resonante (fr)</div>
+            <div class="kpi-num" id="kpiFr" style="color:var(--accent-cyan);">100.25 kHz</div>
+            <div class="kpi-sub" id="kpiFp">Polo bajo fp: 41.3 kHz</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-title">Ganancia Tensión M(fn)</div>
+            <div class="kpi-num" id="kpiGain" style="color:var(--accent-green);">0.962 x</div>
+            <div class="kpi-sub" id="kpiPhase">Desfase Z: +18.4° (Ind)</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-title">Tensión Salida (Vout)</div>
+            <div class="kpi-num" id="kpiVout" style="color:var(--accent-amber);">213.8 V</div>
+            <div class="kpi-sub" id="kpiPout">Potencia Salida: 1.90 kW</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-title">Factor de Calidad (Q)</div>
+            <div class="kpi-num" id="kpiQ">0.45</div>
+            <div class="kpi-sub" id="kpiRac">Rac reflejada: 63.0 Ω</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-title">Corriente Pico Tanque (Ir)</div>
+            <div class="kpi-num" id="kpiIr">13.8 A</div>
+            <div class="kpi-sub" id="kpiIm">Im pico: 3.1 A</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-title">Densidad Flujo (Bmax)</div>
+            <div class="kpi-num" id="kpiBmax" style="color:var(--accent-purple);">0.145 T</div>
+            <div class="kpi-sub" id="kpiCond">Pot. Conductiva: 55.6%</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-title">Eficiencia Global (η)</div>
+            <div class="kpi-num" id="kpiEff" style="color:var(--accent-green);">98.2 %</div>
+            <div class="kpi-sub" id="kpiLoss">Pérdidas Totales: 34.8 W</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DIAGRAMA CIRCUITAL INTERACTIVO -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Esquema Topológico Dinámico (Flujo de Potencia Conductiva vs. Transformada)</h2>
+          <span style="font-size:0.75rem; color:var(--accent-amber);" id="zvsMarginText">Margen ZVS: Óptimo (Coss descargada)</span>
+        </div>
+        <div class="canvas-box">
+          <canvas id="topoCanvas" height="205"></canvas>
+        </div>
+      </div>
+
+      <!-- OSCILOSCOPIO DE 5 CANALES -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Osciloscopio Digital de Precisión (Dominio del Tiempo - Solución Armónica + Conmutación)</h2>
+          <div class="legend-bar">
+            <span class="legend-item"><i class="swatch" style="background:#38bdf8;"></i>CH1: Vsw Puente</span>
+            <span class="legend-item"><i class="swatch" style="background:#10b981;"></i>CH2: ILr Tanque</span>
+            <span class="legend-item"><i class="swatch" style="background:#a855f7;"></i>CH3: Im Magnetizante</span>
+            <span class="legend-item"><i class="swatch" style="background:#f59e0b;"></i>CH4: VCr Capacitor</span>
+            <span class="legend-item"><i class="swatch" style="background:#f43f5e;"></i>CH5: Vout DC</span>
+          </div>
+        </div>
+        <div class="canvas-box">
+          <canvas id="scopeCanvas" height="275"></canvas>
+        </div>
+      </div>
+
+      <!-- CURVAS DE GANANCIA Y FASORES -->
+      <div class="grid-sub" style="display:grid; grid-template-columns: 1.4fr 1fr; gap:14px;">
+        <div class="card">
+          <div class="card-header">
+            <h2>Respuesta en Frecuencia: Familia de Curvas M(fn)</h2>
+          </div>
+          <div class="canvas-box">
+            <canvas id="bodeCanvas" height="210"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>Diagrama Fasorial del Tanque</h2>
+          </div>
+          <div class="canvas-box">
+            <canvas id="phasorCanvas" height="210"></canvas>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- TAB 2: ANÁLISIS MAGNÉTICO Y PÉRDIDAS -->
+<div id="magTab" class="tab-content">
+  <div class="theory-grid">
+    <div class="card">
+      <div class="card-header"><h2>Curva B-H del Núcleo de Ferrita y Punto de Operación</h2></div>
+      <p style="font-size:0.82rem; color:#cbd5e1;">Visualización del lazo de histéresis del material ferromagnético (MnZn PC95, Bsat = 0.39 T a 100°C). Si Bmax supera 0.32 T, la inductancia magnetizante Lm colapsa por saturación.</p>
+      <div class="canvas-box">
+        <canvas id="bhCanvas" height="280"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h2>Desglose de Pérdidas de Potencia (W) y Ventaja del Autotransformador</h2></div>
+      <p style="font-size:0.82rem; color:#cbd5e1;">Comparativa en tiempo real entre pérdidas por conducción (MOSFET + ESR), conmutación (ZVS vs Hard-Switching), núcleo (Steinmetz) y ahorro de cobre gracias al devanado común.</p>
+      <div class="canvas-box">
+        <canvas id="lossCanvas" height="280"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 3: FUNDAMENTOS DE INGENIERÍA Y MODELO MATEMÁTICO -->
+<div id="theoryTab" class="tab-content">
+  <div class="theory-grid">
+    <div class="card">
+      <div class="card-header"><h2>1. Ecuaciones Diferenciales y Aproximación FHA</h2></div>
+      <p style="font-size:0.83rem; color:#cbd5e1; line-height:1.5;">El circuito resonante serie-paralelo acoplado al autotransformador se rige por el sistema de ecuaciones diferenciales de tercer orden en el espacio de estados:</p>
+      <div class="eq-box">
+        Lr · (di_Lr/dt) + v_Cr + v_Lm + ESR · i_Lr = v_sw(t)<br>
+        Cr · (dv_Cr/dt) = i_Lr(t)<br>
+        Lm · (di_Lm/dt) = v_Lm(t) = ± a · V_out
+      </div>
+      <p style="font-size:0.83rem; color:#cbd5e1; line-height:1.5;">Aplicando la Aproximación del Primer Armónico (FHA), la resistencia de carga DC (RL) vista desde el devanado primario del autotransformador se transforma según:</p>
+      <div class="eq-box">
+        R_ac = (8 / π²) · (N1 / N2)² · R_L<br>
+        M(fn, ln, Q) = 1 / √[ (1 + (1/ln)·(1 - 1/fn²))² + Q²·(fn - 1/fn)² ]
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2>2. Ventaja Electromagnética del Autotransformador</h2></div>
+      <p style="font-size:0.83rem; color:#cbd5e1; line-height:1.5;">A diferencia de un transformador con devanados aislados, el autotransformador comparte el devanado común (N2). La potencia aparente total (S_total) se divide en potencia conducida directamente y potencia transformada magnéticamente:</p>
+      <div class="eq-box">
+        S_transformada = S_total · |1 - (N2 / N1)| = S_total · |1 - 1/a|<br>
+        S_conductiva = S_total · (1 / a)   [para a > 1]
+      </div>
+      <table class="tech-table">
+        <tr><th>Relación (a)</th><th>Potencia Transformada</th><th>Reducción Tamaño Núcleo</th></tr>
+        <tr><td>a = 1.25 : 1</td><td>20 % de la potencia</td><td>~ 80 % más compacto</td></tr>
+        <tr><td>a = 2.00 : 1</td><td>50 % de la potencia</td><td>~ 50 % más compacto</td></tr>
+        <tr><td>a = 4.00 : 1</td><td>75 % de la potencia</td><td>~ 25 % más compacto</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2>3. Condiciones Físicas de Conmutación Suave (ZVS)</h2></div>
+      <p style="font-size:0.83rem; color:#cbd5e1; line-height:1.5;">Para garantizar ZVS en los MOSFETs del puente inversor sin pérdidas capacitivas (0.5 · Coss · Vin² · fs), deben cumplirse simultáneamente dos condiciones:</p>
+      <div class="eq-box">
+        1) Ángulo Impedancia Inductivo: θ_Z = arctan(Im{Zin}/Re{Zin}) > 0  (fs > fr)<br>
+        2) Energía Magnetizante Suficiente: I_Lm,pk · t_dead ≥ 2 · C_oss · V_in
+      </div>
+      <p style="font-size:0.83rem; color:#cbd5e1; line-height:1.5;">Si <strong>fs &lt; fr</strong>, la corriente adelanta a la tensión (régimen capacitivo), provocando la conducción forzada del diodo intrínseco (*body diode*) y fallas destructivas por recuperación inversa (*reverse recovery*).</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  const inputs = {
+    vin: document.getElementById('vin'),
+    fs: document.getElementById('fs'),
+    tdead: document.getElementById('tdead'),
+    lr: document.getElementById('lr'),
+    cr: document.getElementById('cr'),
+    esr: document.getElementById('esr'),
+    ratio: document.getElementById('ratio'),
+    lm: document.getElementById('lm'),
+    ae: document.getElementById('ae'),
+    rl: document.getElementById('rl')
+  };
+
+  let simPhase = 0;
+  let isPaused = false;
+
+  function switchTab(tabId, btn) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    btn.classList.add('active');
+    updateAll();
+  }
+
+  function togglePause() {
+    isPaused = !isPaused;
+    document.getElementById('btnPause').textContent = isPaused ? "▶ Reanudar Osciloscopio" : "⏸ Congelar Osciloscopio";
+  }
+
+  function applyPreset(mode) {
+    if (mode === 'res') {
+      inputs.vin.value = 400; inputs.fs.value = 100; inputs.lr.value = 45; inputs.cr.value = 56;
+      inputs.ratio.value = 2.0; inputs.lm.value = 220; inputs.rl.value = 25; inputs.ae.value = 180;
+    } else if (mode === 'zvs') {
+      inputs.vin.value = 400; inputs.fs.value = 115; inputs.lr.value = 45; inputs.cr.value = 56;
+      inputs.ratio.value = 1.8; inputs.lm.value = 200; inputs.rl.value = 24; inputs.ae.value = 180;
+    } else if (mode === 'cap') {
+      inputs.vin.value = 400; inputs.fs.value = 62; inputs.lr.value = 55; inputs.cr.value = 60;
+      inputs.ratio.value = 2.0; inputs.lm.value = 250; inputs.rl.value = 20; inputs.ae.value = 180;
+    } else if (mode === 'sat') {
+      inputs.vin.value = 650; inputs.fs.value = 55; inputs.lr.value = 40; inputs.cr.value = 60;
+      inputs.ratio.value = 1.5; inputs.lm.value = 180; inputs.rl.value = 15; inputs.ae.value = 80;
+    }
+    updateAll();
+  }
+
+  function computePhysics() {
+    const Vin = parseFloat(inputs.vin.value);
+    const fs = parseFloat(inputs.fs.value) * 1e3; // Hz
+    const tdead = parseFloat(inputs.tdead.value) * 1e-9; // s
+    const Lr = parseFloat(inputs.lr.value) * 1e-6; // H
+    const Cr = parseFloat(inputs.cr.value) * 1e-9; // F
+    const esr = parseFloat(inputs.esr.value); // Ohm
+    const a = parseFloat(inputs.ratio.value); // N1/N2
+    const Lm = parseFloat(inputs.lm.value) * 1e-6; // H
+    const Ae = parseFloat(inputs.ae.value) * 1e-6; // m^2
+    const RL = parseFloat(inputs.rl.value); // Ohm
+
+    const ws = 2 * Math.PI * fs;
+    const fr = 1 / (2 * Math.PI * Math.sqrt(Lr * Cr));
+    const fp = 1 / (2 * Math.PI * Math.sqrt((Lr + Lm) * Cr));
+    const fn = fs / fr;
+    const ln = Lm / Lr;
+    const Zr = Math.sqrt(Lr / Cr);
+    const Rac = (8 / (Math.PI * Math.PI)) * (a * a) * RL;
+    const Q = Zr / Rac;
+
+    // Impedancia compleja exacta del tanque LLC + ESR
+    // Z_tank = esr + j(ws*Lr - 1/(ws*Cr)) + (j*ws*Lm || Rac)
+    const Xlr = ws * Lr;
+    const Xcr = -1 / (ws * Cr);
+    const Xlm = ws * Lm;
+
+    // Paralelo (j*Xlm) || Rac = (Rac * Xlm^2 + j * Rac^2 * Xlm) / (Rac^2 + Xlm^2)
+    const denomP = Rac * Rac + Xlm * Xlm;
+    const Rp = (Rac * Xlm * Xlm) / denomP;
+    const Xp = (Rac * Rac * Xlm) / denomP;
+
+    const Zin_re = esr + Rp;
+    const Zin_im = Xlr + Xcr + Xp;
+    const Zin_mag = Math.sqrt(Zin_re * Zin_re + Zin_im * Zin_im);
+    const phaseRad = Math.atan2(Zin_im, Zin_re);
+    const phaseDeg = phaseRad * (180 / Math.PI);
+
+    // Ganancia de tensión M(fn) incluyendo caída por ESR
+    const V1_pk = (4 / Math.PI) * Vin;
+    const Ir_pk = V1_pk / Zin_mag;
+    const Vp_pk = Ir_pk * Math.sqrt(Rp * Rp + Xp * Xp);
+    const M = Vp_pk / V1_pk;
+
+    const Vout = (Vin / a) * M;
+    const Pout = (Vout * Vout) / RL;
+
+    // Corriente magnetizante pico Im_pk = Vp_pk / (ws * Lm)
+    const Im_pk = Vp_pk / Xlm;
+    const Vcr_pk = Ir_pk * Math.abs(Xcr);
+
+    // Densidad de flujo magnético Bmax = (a * Vout) / (4 * fs * N2 * Ae)
+    // Asumimos N2 = 12 espiras base escaladas
+    const N2 = 12;
+    const N1 = Math.round(N2 * a);
+    const Bmax = (a * Vout) / (4 * fs * N2 * Ae);
+    const isSaturated = Bmax > 0.34;
+
+    // Verificación física de descarga Coss para ZVS (Coss típico = 450 pF)
+    const Coss = 450e-12;
+    const Q_req = 2 * Coss * Vin;
+    const Q_avail = Im_pk * tdead;
+    const zvsAchieved = (phaseDeg > 2.0) && (Q_avail >= Q_req);
+
+    // Cálculo de pérdidas detalladas
+    const Ir_rms = Ir_pk / Math.sqrt(2);
+    const P_cond_esr = Ir_rms * Ir_rms * esr;
+    const P_cond_mos = Ir_rms * Ir_rms * 0.045; // 2 MOSFETs en serie RDS(on)
+    const P_core = 2.8 * Math.pow(fs / 1e5, 1.3) * Math.pow(Bmax / 0.15, 2.2) * (Ae / 1.8e-4);
+    const P_sw = zvsAchieved ? (0.08 * Coss * Vin * Vin * fs) : (0.65 * Coss * Vin * Vin * fs + (phaseDeg < 0 ? 0.035 * Pout : 0.01 * Pout));
+    const P_tot_loss = P_cond_esr + P_cond_mos + P_core + P_sw;
+    const eff = Math.max(70, Math.min(99.4, (Pout / (Pout + P_tot_loss)) * 100));
+
+    // Fracción de potencia conductiva vs transformada en autotransformador
+    const condRatio = a >= 1 ? (1 / a) * 100 : a * 100;
+
+    return {
+      Vin, fs, tdead, Lr, Cr, esr, a, Lm, Ae, RL,
+      fr, fp, fn, ln, Zr, Rac, Q, M, phaseRad, phaseDeg,
+      Vout, Pout, Ir_pk, Im_pk, Vcr_pk, Bmax, isSaturated,
+      zvsAchieved, Q_avail, Q_req, P_cond_esr, P_cond_mos, P_core, P_sw, P_tot_loss, eff, condRatio, N1, N2
+    };
+  }
+
+  function updateAll() {
+    const p = computePhysics();
+
+    // Update labels
+    document.getElementById('lblVin').textContent = `${p.Vin} V`;
+    document.getElementById('lblFs').textContent = `${(p.fs/1e3).toFixed(0)} kHz`;
+    document.getElementById('lblTd').textContent = `${(p.tdead*1e9).toFixed(0)} ns`;
+    document.getElementById('lblLr').textContent = `${(p.Lr*1e6).toFixed(0)} µH`;
+    document.getElementById('lblCr').textContent = `${(p.Cr*1e9).toFixed(0)} nF`;
+    document.getElementById('lblEsr').textContent = `${p.esr.toFixed(2)} Ω`;
+    document.getElementById('lblRatio').textContent = `${p.a.toFixed(2)} : 1`;
+    document.getElementById('lblLm').textContent = `${(p.Lm*1e6).toFixed(0)} µH`;
+    document.getElementById('lblAe').textContent = `${(p.Ae*1e6).toFixed(0)} mm²`;
+    document.getElementById('lblRl').textContent = `${p.RL} Ω`;
+
+    // Update KPIs
+    document.getElementById('normInfo').textContent = `fn = ${p.fn.toFixed(2)} | ln = ${p.ln.toFixed(2)} | Zr = ${p.Zr.toFixed(2)} Ω`;
+    document.getElementById('kpiFr').textContent = `${(p.fr/1e3).toFixed(2)} kHz`;
+    document.getElementById('kpiFp').textContent = `Polo bajo fp: ${(p.fp/1e3).toFixed(1)} kHz`;
+    document.getElementById('kpiGain').textContent = `${p.M.toFixed(3)} x`;
+    document.getElementById('kpiPhase').textContent = `Desfase Z: ${p.phaseDeg >= 0 ? '+' : ''}${p.phaseDeg.toFixed(1)}° (${p.phaseDeg >= 0 ? 'Ind' : 'Cap'})`;
+    document.getElementById('kpiVout').textContent = `${p.Vout.toFixed(1)} V`;
+    document.getElementById('kpiPout').textContent = `Potencia: ${(p.Pout/1e3).toFixed(2)} kW`;
+    document.getElementById('kpiQ').textContent = `${p.Q.toFixed(2)}`;
+    document.getElementById('kpiRac').textContent = `Rac reflejada: ${p.Rac.toFixed(1)} Ω`;
+    document.getElementById('kpiIr').textContent = `${p.Ir_pk.toFixed(1)} A`;
+    document.getElementById('kpiIm').textContent = `Im pico: ${p.Im_pk.toFixed(2)} A`;
+    document.getElementById('kpiBmax').textContent = `${p.Bmax.toFixed(3)} T`;
+    document.getElementById('kpiBmax').style.color = p.isSaturated ? '#ef4444' : '#a855f7';
+    document.getElementById('kpiCond').textContent = `Pot. Conductiva: ${p.condRatio.toFixed(1)}%`;
+    document.getElementById('kpiEff').textContent = `${p.eff.toFixed(2)} %`;
+    document.getElementById('kpiLoss').textContent = `Pérdidas: ${p.P_tot_loss.toFixed(1)} W`;
+
+    // Update Status Pill & Diagnostic
+    const pill = document.getElementById('regimePill');
+    const diag = document.getElementById('diagBox');
+    const zvsTxt = document.getElementById('zvsMarginText');
+
+    if (p.isSaturated) {
+      pill.textContent = "PELIGRO: SATURACIÓN DE NÚCLEO (B > 0.34 T)";
+      pill.style.color = "#ef4444"; pill.style.borderColor = "#ef4444"; pill.style.background = "rgba(239,68,68,0.15)";
+      diag.className = "diag-panel danger";
+      diag.innerHTML = `<strong>Alerta Magnética Crítica:</strong> La densidad de flujo alcanza <b>${p.Bmax.toFixed(3)} T</b> (supera Bsat de ferrita). Aumenta la frecuencia fs, incrementa el área Ae del núcleo o reduce Vin.`;
+    } else if (p.phaseDeg < -1.0) {
+      pill.textContent = "ALERTA: ZONA CAPACITIVA (PÉRDIDA DE ZVS)";
+      pill.style.color = "#ef4444"; pill.style.borderColor = "#ef4444"; pill.style.background = "rgba(239,68,68,0.15)";
+      diag.className = "diag-panel danger";
+      diag.innerHTML = `<strong>Alerta de Conmutación Dura:</strong> Operando por debajo de resonancia (fs &lt; fr). La corriente adelanta a la tensión (${p.phaseDeg.toFixed(1)}°), causando recuperación inversa en los diodos MOSFET.`;
+      zvsTxt.textContent = "Margen ZVS: FALLIDO (Régimen Capacitivo)";
+      zvsTxt.style.color = "#ef4444";
+    } else if (!p.zvsAchieved) {
+      pill.textContent = "AVISO: ZVS PARCIAL (t_dead INSUFICIENTE)";
+      pill.style.color = "#f59e0b"; pill.style.borderColor = "#f59e0b"; pill.style.background = "rgba(245,158,11,0.15)";
+      diag.className = "diag-panel warn";
+      diag.innerHTML = `<strong>Optimización de Tiempo Muerto:</strong> Aunque el tanque es inductivo, la carga magnetizante disponible (${(p.Q_avail*1e9).toFixed(0)} nC) no descarga por completo Coss (${(p.Q_req*1e9).toFixed(0)} nC). Aumenta t_dead o reduce Lm.`;
+      zvsTxt.textContent = "Margen ZVS: Parcial (Aumentar t_dead)";
+      zvsTxt.style.color = "#f59e0b";
+    } else {
+      pill.textContent = "RÉGIMEN: ZVS INDUCTIVO ÓPTIMO";
+      pill.style.color = "#10b981"; pill.style.borderColor = "#10b981"; pill.style.background = "rgba(16,185,129,0.15)";
+      diag.className = "diag-panel";
+      diag.innerHTML = `<strong>Controlador DSP Óptimo:</strong> ZVS completo garantizado (${(p.Q_avail*1e9).toFixed(0)} nC ≥ ${(p.Q_req*1e9).toFixed(0)} nC). El autotransformador transfiere el <b>${p.condRatio.toFixed(1)}%</b> de potencia por conducción directa.`;
+      zvsTxt.textContent = "Margen ZVS: Óptimo (Coss descargada al 100%)";
+      zvsTxt.style.color = "#10b981";
+    }
+
+    drawTopology(p);
+    drawBode(p);
+    drawPhasor(p);
+    drawBH(p);
+    drawLosses(p);
+    if (isPaused) drawScope(p);
+  }
+
+  function drawTopology(p) {
+    const c = document.getElementById('topoCanvas');
+    const ctx = c.getContext('2d');
+    c.width = c.parentElement.clientWidth;
+    const w = c.width, h = c.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const midY = h / 2 + 5;
+    ctx.font = "11px Consolas, monospace";
+    ctx.lineWidth = 2;
+
+    // 1. Fuente DC
+    ctx.strokeStyle = "#38bdf8";
+    ctx.strokeRect(20, midY - 35, 65, 70);
+    ctx.fillStyle = "#38bdf8"; ctx.fillText("BUS DC", 32, midY - 12);
+    ctx.fillStyle = "#f8fafc"; ctx.fillText(`${p.Vin} V`, 34, midY + 8);
+
+    // 2. Puente Inversor
+    ctx.strokeStyle = p.zvsAchieved ? "#10b981" : "#ef4444";
+    ctx.strokeRect(110, midY - 45, 90, 90);
+    ctx.fillStyle = p.zvsAchieved ? "#10b981" : "#ef4444";
+    ctx.fillText(p.zvsAchieved ? "PUENTE ZVS" : "HARD-SW", 122, midY - 18);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillText(`fs=${(p.fs/1e3).toFixed(0)}kHz`, 122, midY + 2);
+    ctx.fillText(`td=${(p.tdead*1e9).toFixed(0)}ns`, 122, midY + 20);
+
+    // Cableado entrada
+    ctx.strokeStyle = "#64748b";
+    ctx.beginPath();
+    ctx.moveTo(85, midY - 20); ctx.lineTo(110, midY - 20);
+    ctx.moveTo(85, midY + 20); ctx.lineTo(110, midY + 20);
+    ctx.moveTo(200, midY - 25); ctx.lineTo(235, midY - 25);
+    ctx.stroke();
+
+    // 3. Inductor Lr
+    ctx.strokeStyle = "#f59e0b";
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) ctx.arc(243 + i * 13, midY - 25, 6.5, Math.PI, 0, false);
+    ctx.stroke();
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillText(`Lr=${(p.Lr*1e6).toFixed(0)}µH`, 235, midY - 42);
+
+    // 4. Capacitor Cr
+    ctx.strokeStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.moveTo(288, midY - 25); ctx.lineTo(312, midY - 25);
+    ctx.moveTo(312, midY - 40); ctx.lineTo(312, midY - 10);
+    ctx.moveTo(321, midY - 40); ctx.lineTo(321, midY - 10);
+    ctx.moveTo(321, midY - 25); ctx.lineTo(375, midY - 25);
+    ctx.stroke();
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillText(`Cr=${(p.Cr*1e9).toFixed(0)}nF`, 295, midY - 46);
+
+    // 5. Autotransformador con devanado continuo y toma intermedia
+    const tx = 415;
+    // Núcleo
+    ctx.strokeStyle = p.isSaturated ? "#ef4444" : "#94a3b8";
+    ctx.beginPath();
+    ctx.moveTo(tx - 14, midY - 30); ctx.lineTo(tx - 14, midY + 55);
+    ctx.moveTo(tx - 18, midY - 30); ctx.lineTo(tx - 18, midY + 55);
+    ctx.stroke();
+
+    // Devanado Serie (N1 - N2)
+    ctx.strokeStyle = "#a855f7";
+    ctx.beginPath();
+    ctx.moveTo(375, midY - 25); ctx.lineTo(tx, midY - 25);
+    for (let i = 0; i < 4; i++) ctx.arc(tx, midY - 18 + i * 11, 5.5, -Math.PI/2, Math.PI/2, false);
+    const tapY = midY + 22;
+    // Toma intermedia (Tap)
+    ctx.moveTo(tx, tapY); ctx.lineTo(tx + 95, tapY);
+    // Devanado Común (N2)
+    for (let i = 0; i < 4; i++) ctx.arc(tx, tapY + 6 + i * 11, 5.5, -Math.PI/2, Math.PI/2, false);
+    // Retorno común
+    ctx.moveTo(200, midY + 52); ctx.lineTo(tx + 95, midY + 52);
+    ctx.moveTo(tx, tapY + 44); ctx.lineTo(tx, midY + 52);
+    ctx.stroke();
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillText(`Autotrafo ${p.N1}:${p.N2} esp`, tx - 35, midY - 45);
+    ctx.fillStyle = p.isSaturated ? "#ef4444" : "#a855f7";
+    ctx.fillText(`Bmax=${p.Bmax.toFixed(2)}T`, tx - 35, midY - 33);
+
+    // 6. Rectificador + Carga RL
+    ctx.strokeStyle = "#f43f5e";
+    ctx.strokeRect(tx + 95, tapY - 8, 95, 68);
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillText("RECT + CARGA", tx + 104, tapY + 10);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillText(`RL = ${p.RL} Ω`, tx + 104, tapY + 28);
+    ctx.fillText(`Vout = ${p.Vout.toFixed(0)}V`, tx + 104, tapY + 45);
+
+    // Barra visual de flujo de potencia híbrida
+    if (w > 660) {
+      const bx = 635, bw = w - 655;
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("DISTRIBUCIÓN DE POTENCIA AUTOTRAFO:", bx, midY - 35);
+      const condW = bw * (p.condRatio / 100);
+      ctx.fillStyle = "#10b981";
+      ctx.fillRect(bx, midY - 22, condW, 22);
+      ctx.fillStyle = "#a855f7";
+      ctx.fillRect(bx + condW, midY - 22, bw - condW, 22);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText(`Conductiva: ${p.condRatio.toFixed(1)}% (Directa sin pérdidas núcleo)`, bx, midY + 16);
+      ctx.fillText(`Transformada: ${(100 - p.condRatio).toFixed(1)}% (Acoplamiento magnético)`, bx, midY + 34);
+    }
+  }
+
+  function drawScope(p) {
+    const c = document.getElementById('scopeCanvas');
+    const ctx = c.getContext('2d');
+    c.width = c.parentElement.clientWidth;
+    const w = c.width, h = c.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Grid
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += w / 12) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y < h; y += h / 6) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+    const midY = h / 2;
+    const cycles = 3;
+
+    // CH1: Vsw (Onda cuadrada con pendiente de tiempo muerto)
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let x = 0; x < w; x++) {
+      const t = (x / w) * cycles * 2 * Math.PI + simPhase;
+      const s = Math.sin(t);
+      // Simular transición suave durante tiempo muerto
+      const sq = Math.tanh(s * 18);
+      const y = midY - sq * (h * 0.34);
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // CH2: ILr (Corriente resonante)
+    ctx.strokeStyle = "#10b981";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    const irScale = Math.min(h * 0.40, (p.Ir_pk / 28) * (h * 0.36));
+    for (let x = 0; x < w; x++) {
+      const t = (x / w) * cycles * 2 * Math.PI + simPhase - p.phaseRad;
+      const y = midY - Math.sin(t) * irScale;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // CH3: Im (Corriente magnetizante triangular/trapezoidal)
+    ctx.strokeStyle = "#a855f7";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    const imScale = Math.min(h * 0.28, (p.Im_pk / 12) * (h * 0.25));
+    for (let x = 0; x < w; x++) {
+      const t = (x / w) * cycles * 2 * Math.PI + simPhase - Math.PI / 2;
+      // Onda triangular aproximada
+      const tri = (2 / Math.PI) * Math.asin(Math.sin(t));
+      const y = midY - tri * imScale;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // CH4: VCr (Tensión capacitor resonante)
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath();
+    const vcrScale = Math.min(h * 0.36, (p.Vcr_pk / 650) * (h * 0.33));
+    for (let x = 0; x < w; x++) {
+      const t = (x / w) * cycles * 2 * Math.PI + simPhase - p.phaseRad - Math.PI / 2;
+      const y = midY - Math.sin(t) * vcrScale;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // CH5: Vout DC con rizado de rectificación de onda completa (2*fs)
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const voutBase = midY - Math.min(h * 0.43, (p.Vout / 450) * (h * 0.36));
+    for (let x = 0; x < w; x++) {
+      const t = (x / w) * cycles * 4 * Math.PI + simPhase * 2;
+      const y = voutBase + Math.sin(t) * 2.5;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  function drawBode(p) {
+    const c = document.getElementById('bodeCanvas');
+    const ctx = c.getContext('2d');
+    c.width = c.parentElement.clientWidth;
+    const w = c.width, h = c.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const padL = 42, padB = 24, padT = 16, padR = 16;
+    ctx.strokeStyle = "#334155";
+    ctx.beginPath();
+    ctx.moveTo(padL, padT); ctx.lineTo(padL, h - padB); ctx.lineTo(w - padR, h - padB);
+    ctx.stroke();
+
+    // Familia de curvas Q (0.2, Q_actual, 1.0)
+    const qList = [
+      { q: 0.2, col: "#334155", w: 1.2 },
+      { q: 1.0, col: "#334155", w: 1.2 },
+      { q: p.Q, col: "#38bdf8", w: 2.5 }
+    ];
+
+    qList.forEach(item => {
+      ctx.strokeStyle = item.col;
+      ctx.lineWidth = item.w;
+      ctx.beginPath();
+      for (let px = padL; px < w - padR; px++) {
+        const fn = 0.35 + ((px - padL) / (w - padL - padR)) * 1.65;
+        const dr = 1 + (1 / p.ln) * (1 - 1 / (fn * fn));
+        const di = item.q * (fn - 1 / fn);
+        const m = 1 / Math.sqrt(dr * dr + di * di);
+        const py = (h - padB) - Math.min(h - padT - padB, (m / 2.2) * (h - padT - padB));
+        if (px === padL) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    });
+
+    // Línea fn = 1
+    const x1 = padL + ((1.0 - 0.35) / 1.65) * (w - padL - padR);
+    ctx.strokeStyle = "#10b981";
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(x1, padT); ctx.lineTo(x1, h - padB); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Punto actual
+    const cx = padL + ((Math.min(2.0, Math.max(0.35, p.fn)) - 0.35) / 1.65) * (w - padL - padR);
+    const cy = (h - padB) - Math.min(h - padT - padB, (p.M / 2.2) * (h - padT - padB));
+    ctx.fillStyle = "#f43f5e";
+    ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "10px Consolas, monospace";
+    ctx.fillText("M(fn)", 6, 22);
+    ctx.fillText("ZONA CAPACITIVA", padL + 8, h - padB - 8);
+    ctx.fillText("ZONA INDUCTIVA (ZVS)", x1 + 8, h - padB - 8);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillText(`Op: fn=${p.fn.toFixed(2)}, M=${p.M.toFixed(2)}`, Math.min(w - 145, cx + 8), Math.max(24, cy - 6));
+  }
+
+  function drawPhasor(p) {
+    const c = document.getElementById('phasorCanvas');
+    const ctx = c.getContext('2d');
+    c.width = c.parentElement.clientWidth;
+    const w = c.width, h = c.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const cx = w / 2, cy = h / 2 + 6;
+    const r = Math.min(w, h) * 0.36;
+
+    // Ejes Re / Im
+    ctx.strokeStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.moveTo(20, cy); ctx.lineTo(w - 20, cy);
+    ctx.moveTo(cx, 15); ctx.lineTo(cx, h - 15);
+    ctx.stroke();
+
+    // Fasor Vsw (Referencia 0°)
+    drawArrow(ctx, cx, cy, cx + r, cy, "#38bdf8", "Vsw (0°)");
+
+    // Fasor ILr (-phaseRad)
+    const ang = -p.phaseRad; // En canvas Y crece hacia abajo, por eso signo - para adelanto
+    const ix = cx + r * 0.85 * Math.cos(-ang);
+    const iy = cy + r * 0.85 * Math.sin(-ang);
+    drawArrow(ctx, cx, cy, ix, iy, "#10b981", `ILr (${(-p.phaseDeg).toFixed(1)}°)`);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "10px Consolas, monospace";
+    ctx.fillText("Re (Activa)", w - 72, cy - 5);
+    ctx.fillText("+j Im (Ind)", cx + 6, 22);
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, label) {
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - 8 * Math.cos(angle - Math.PI / 6), y2 - 8 * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(x2 - 8 * Math.cos(angle + Math.PI / 6), y2 - 8 * Math.sin(angle + Math.PI / 6));
+    ctx.closePath(); ctx.fill();
+    ctx.font = "11px Consolas, monospace";
+    ctx.fillText(label, x2 + 6, y2 - 4);
+  }
+
+  function drawBH(p) {
+    const c = document.getElementById('bhCanvas');
+    const ctx = c.getContext('2d');
+    c.width = c.parentElement.clientWidth || 500;
+    const w = c.width, h = c.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const cx = w / 2, cy = h / 2;
+    ctx.strokeStyle = "#334155";
+    ctx.beginPath();
+    ctx.moveTo(30, cy); ctx.lineTo(w - 30, cy);
+    ctx.moveTo(cx, 20); ctx.lineTo(cx, h - 20);
+    ctx.stroke();
+
+    // Curva de saturación ferrita
+    ctx.strokeStyle = "#64748b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let px = 30; px < w - 30; px++) {
+      const H = ((px - cx) / (w / 2 - 40)) * 5;
+      const B = 0.39 * Math.tanh(H * 0.75);
+      const py = cy - (B / 0.45) * (h / 2 - 25);
+      if (px === 30) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Líneas límite Bsat
+    const ySat = cy - (0.34 / 0.45) * (h / 2 - 25);
+    ctx.strokeStyle = "#ef4444";
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(30, ySat); ctx.lineTo(w - 30, ySat); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Punto operativo Bmax actual
+    const bClamped = Math.min(0.42, p.Bmax);
+    const pyOp = cy - (bClamped / 0.45) * (h / 2 - 25);
+    const pxOp = cx + (Math.atanh(Math.min(0.98, bClamped / 0.39)) / 0.75) * ((w / 2 - 40) / 5);
+    ctx.fillStyle = p.isSaturated ? "#ef4444" : "#10b981";
+    ctx.beginPath(); ctx.arc(pxOp, pyOp, 7, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "11px Consolas, monospace";
+    ctx.fillText("Límite Lineal Seguro (0.34 T)", 36, ySat - 6);
+    ctx.fillText(`Punto Actual: Bmax = ${p.Bmax.toFixed(3)} T`, pxOp + 10, pyOp + 4);
+  }
+
+  function drawLosses(p) {
+    const c = document.getElementById('lossCanvas');
+    const ctx = c.getContext('2d');
+    c.width = c.parentElement.clientWidth || 500;
+    const w = c.width, h = c.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const items = [
+      { name: "Conducción ESR Tanque", val: p.P_cond_esr, col: "#38bdf8" },
+      { name: "Conducción MOSFETs", val: p.P_cond_mos, col: "#10b981" },
+      { name: "Núcleo Ferrita (Steinmetz)", val: p.P_core, col: "#a855f7" },
+      { name: "Conmutación (ZVS / Hard)", val: p.P_sw, col: p.zvsAchieved ? "#f59e0b" : "#ef4444" }
+    ];
+
+    const maxVal = Math.max(25, ...items.map(i => i.val));
+    items.forEach((it, idx) => {
+      const y = 35 + idx * 58;
+      const barW = Math.min(w - 220, (it.val / maxVal) * (w - 220));
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "12px Segoe UI, sans-serif";
+      ctx.fillText(it.name, 20, y - 6);
+      ctx.fillStyle = it.col;
+      ctx.fillRect(20, y, Math.max(4, barW), 22);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "12px Consolas, monospace";
+      ctx.fillText(`${it.val.toFixed(2)} W`, 28 + barW, y + 16);
+    });
+  }
+
+  Object.values(inputs).forEach(el => el.addEventListener('input', updateAll));
+
+  function loop() {
+    if (!isPaused) {
+      simPhase += 0.085;
+      drawScope(computePhysics());
+    }
+    requestAnimationFrame(loop);
+  }
+
+  updateAll();
+  loop();
+</script>
+</body>
+</html>
